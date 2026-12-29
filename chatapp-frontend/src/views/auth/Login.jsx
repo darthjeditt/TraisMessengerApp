@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { login } from '../../utils/api';
 
@@ -32,11 +32,10 @@ const Login = () => {
         }
 
         try {
-            const user = await login(formData);
-            if (user) navigate('/home');
+            await login(formData);
+            navigate('/home');
         } catch (error) {
-            setError({ message: 'Incorrect username or password', type: 'invalidCredentials' });
-            console.error('Error during login:', error);
+            setError({ message: error.message, type: 'invalidCredentials' });
         }
     };
 
@@ -55,7 +54,7 @@ const Login = () => {
 };
 
 const LeftPanel = () => (
-    <div className="w-1/3 bg-gradient-to-b from-green-400 via-purple-500 to-blue-500 flex flex-col justify-center items-center text-white p-10 space-y-5">
+    <div className="hidden w-1/3 bg-gradient-to-b from-green-400 via-purple-500 to-blue-500 md:flex flex-col justify-center items-center text-white p-10 space-y-5">
         <h1 className="text-5xl font-extrabold mb-5 tracking-tight">
             Chat<span className="text-blue-200">App</span>
         </h1>
@@ -66,8 +65,8 @@ const LeftPanel = () => (
 );
 
 const LoginForm = ({ formData, error, handleChange, handleSubmit, handleSignupClick }) => (
-    <div className="w-2/3 flex items-center justify-center">
-        <div className="bg-gradient-to-br from-white to-gray-100 p-12 rounded-xl shadow-xl w-2/3 space-y-6 transform transition-transform">
+    <div className="w-full md:w-2/3 flex items-center justify-center p-4">
+        <div className="bg-gradient-to-br from-white to-gray-100 p-6 md:p-12 rounded-xl shadow-xl w-full max-w-lg space-y-6 transform transition-transform">
             <h2 className="text-3xl font-bold mb-5 text-gray-700 tracking-wide">
                 Welcome Back!
             </h2>
@@ -110,9 +109,10 @@ const LoginForm = ({ formData, error, handleChange, handleSubmit, handleSignupCl
 
 const InputField = ({ label, type, name, value, onChange }) => (
     <div className="mb-4">
-        <label className="block text-gray-600 mb-2">{label}</label>
+        <label htmlFor={name} className="block text-gray-600 mb-2">{label}</label>
         <input
             type={type}
+            id={name}
             name={name}
             placeholder={label}
             value={value}

@@ -1,67 +1,36 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { fetchUsers } from '../utils/api';
-
-// Component to display a list of users
-const UserList = ({ onUserSelect }) => {
-    const [users, setUsers] = useState([]);
-    const [selectedUserId, setSelectedUserId] = useState(null);
-    const scrollableListRef = useRef(null);
-
-    // Fetch users and update state
-    useEffect(() => {
-        const getUsers = async () => {
-            try {
-                const fetchedUsers = await fetchUsers();
-                setUsers(fetchedUsers);
-            } catch (error) {
-                console.error('Error fetching users:', error);
-            }
-        };
-
-        getUsers();
-    }, []);
-
-    // Handle user selection
-    const handleUserClick = (userId) => {
-        setSelectedUserId(userId);
-        onUserSelect(userId);
-    };
-
-    // Scroll to the bottom of the list when users are updated
-    useEffect(() => {
-        const scrollableList = scrollableListRef.current;
-        if (scrollableList) {
-            scrollableList.scrollTop = scrollableList.scrollHeight;
-        }
-    }, [users]);
-
-    return (
-        <div
-            className="flex flex-col p-4 shadow-2xl flex-grow pb-4 min-h-[705px] max-h-[705px] bg-black/30"
-            ref={scrollableListRef}
-        >
-            {users.map((user) => (
-                <UserItem
-                    key={user._id}
-                    user={user}
-                    isSelected={user._id === selectedUserId}
-                    onClick={() => handleUserClick(user._id)}
-                />
-            ))}
-        </div>
-    );
-};
-
-// Component for individual user item
-const UserItem = ({ user, isSelected, onClick }) => (
-    <div
-        className={`font-swurvy text-center p-2 my-2 rounded-lg font-semibold text-lg ${
-            isSelected ? 'bg-blue-900' : 'hover:bg-gray-600'
-        } cursor-pointer transition duration-300 ease-in-out transform hover:scale-105 text-white`}
-        onClick={onClick}
-    >
-        {user.username}
-    </div>
+/** Everyone you can talk to. A green dot means they are online now. */
+const UserList = ({ users, selectedId, unread, onSelect }) => (
+    <ul className="flex-grow overflow-y-auto p-3 space-y-2 scrollbar-thin scrollbar-thumb-blue-300 scrollbar-track-transparent">
+        {users.length === 0 && (
+            <li className="p-2 text-center text-gray-300">
+                Nobody else has signed up yet.
+            </li>
+        )}
+        {users.map((user) => (
+            <li key={user._id}>
+                <button
+                    onClick={() => onSelect(user._id)}
+                    aria-current={user._id === selectedId}
+                    className={`flex w-full items-center gap-3 rounded-lg p-2 text-left font-semibold text-white transition ${
+                        user._id === selectedId ? 'bg-blue-900' : 'hover:bg-white/10'
+                    }`}
+                >
+                    <span
+                        title={user.online ? 'Online' : 'Offline'}
+                        className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                            user.online ? 'bg-green-400' : 'bg-gray-500'
+                        }`}
+                    />
+                    <span className="truncate">{user.username}</span>
+                    {unread.has(user._id) && (
+                        <span className="ml-auto rounded-full bg-pink-500 px-2 text-xs">
+                            new
+                        </span>
+                    )}
+                </button>
+            </li>
+        ))}
+    </ul>
 );
 
 export default UserList;

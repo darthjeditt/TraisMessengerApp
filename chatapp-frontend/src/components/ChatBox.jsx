@@ -1,132 +1,85 @@
-import React, { useState, useEffect } from 'react';
-import { getCurrentUser, fetchChatHistory, sendMessage } from '../utils/api';
+import { useEffect, useRef, useState } from 'react';
+import { sendMessage } from '../utils/api';
 
-// ChatBox component for handling chat interactions
-const ChatBox = ({ selectedUserId }) => {
-    const [currentUserId, setCurrentUserId] = useState(null);
-    const [messages, setMessages] = useState([]);
-    const [newMessage, setNewMessage] = useState('');
+/** One conversation. New messages arrive through the `messages` prop. */
+const ChatBox = ({ me, other, messages }) => {
+    const [draft, setDraft] = useState('');
+    const [error, setError] = useState('');
+    const bottom = useRef(null);
 
-    // Load current user's details
     useEffect(() => {
-        const loadCurrentUser = async () => {
-            try {
-                const currentUser = await getCurrentUser();
-                setCurrentUserId(currentUser._id);
-            } catch (error) {
-                console.error('Error fetching current user:', error);
-            }
-        };
+        bottom.current?.scrollIntoView();
+    }, [messages]);
 
-        loadCurrentUser();
-    }, []);
-
-    // Load chat history when users change
-    useEffect(() => {
-        const loadChatHistory = async () => {
-            if (currentUserId && selectedUserId) {
-                try {
-                    const chatHistory = await fetchChatHistory(
-                        currentUserId,
-                        selectedUserId
-                    );
-                    setMessages(chatHistory.data || []);
-                } catch (error) {
-                    console.error('Error fetching chat history:', error);
-                    setMessages([]);
-                }
-            }
-        };
-
-        loadChatHistory();
-    }, [currentUserId, selectedUserId]);
-
-    // Handle sending a new message
-    const handleSendMessage = async () => {
-        if (newMessage.trim()) {
-            try {
-                await sendMessage(newMessage, currentUserId, selectedUserId);
-                setMessages([
-                    ...messages,
-                    {
-                        content: newMessage,
-                        sender: currentUserId,
-                        timestamp: new Date().toISOString()
-                    }
-                ]);
-                setNewMessage('');
-            } catch (error) {
-                console.error('Error sending message:', error);
-            }
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        if (!draft.trim()) return;
+        try {
+            // The server sends the saved message back over the live connection.
+            await sendMessage(draft, other._id);
+            setDraft('');
+            setError('');
+        } catch (problem) {
+            setError(problem.message);
         }
     };
 
-    // Check if the latest message is from the current user
-    const isLatestMessageFromCurrentUser = (index) => {
-        return messages
-            .slice(index + 1)
-            .every((msg) => msg.sender !== currentUserId);
-    };
-
     return (
-        <div className="flex flex-col rounded-br-xl shadow-xl bg-black/40 max-h-[800px] min-h-[800px]">
-            <div className="flex-grow overflow-y-auto p-4 scrollbar-thin scrollbar-thumb-blue-300 scrollbar-track-transparent hover:scrollbar-thumb-blue-600 scrollbar-thumb-rounded">
-                {messages.map((message, index) => (
-                    <div
-                        key={index}
-                        className={`flex my-2 ${
-                            message.sender === currentUserId
-                                ? 'justify-end'
-                                : 'justify-start'
-                        }`}
-                    >
-                        <div
-                            className={`font-swurvy px-4 py-2 ${
-                                message.sender === currentUserId
-                                    ? 'text-pink-300'
-                                    : 'text-green-300'
-                            }`}
-                            style={{
-                                textShadow: '0 2px 4px rgba(0, 0, 0, 0.5)'
-                            }}
+        <section className="flex min-h-0 flex-grow flex-col bg-black/40">
+            <h2 className="border-b border-white/10 p-3 font-semibold text-white">
+                {other.username}
+            </h2>
+            <ol className="flex-grow overflow-y-auto p-4 space-y-2 scrollbar-thin scrollbar-thumb-blue-300 scrollbar-track-transparent">
+                {messages.length === 0 && (
+                    <li className="text-center text-gray-300">
+                        No messages yet. Say hi!
+                    </li>
+                )}
+                {messages.map((message) => {
+                    const mine = message.sender === me._id;
+                    return (
+                        <li
+                            key={message._id}
+                            className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
                         >
-                            {message.content}
-                            <div className="font-swurvy text-xs text-black mt-1">
-                                {message.sender === currentUserId &&
-                                isLatestMessageFromCurrentUser(index)
-                                    ? 'Sent'
-                                    : new Date(
-                                          message.timestamp
-                                      ).toLocaleString()}
+                            <div
+                                className={`max-w-[80%] rounded-2xl px-4 py-2 text-white ${
+                                    mine ? 'bg-blue-600' : 'bg-gray-700'
+                                }`}
+                            >
+                                <p className="whitespace-pre-wrap break-words">
+                                    {message.content}
+                                </p>
+                                <time className="text-xs text-gray-200">
+                                    {new Date(message.timestamp).toLocaleString()}
+                                </time>
                             </div>
-                        </div>
-                    </div>
-                ))}
-            </div>
-            <div className="p-4">
-                <div className="flex rounded-lg border-2 border-gray-600 overflow-hidden">
+                        </li>
+                    );
+                })}
+                <li ref={bottom} />
+            </ol>
+            <form onSubmit={handleSubmit} className="p-4">
+                {error && (
+                    <p role="alert" className="mb-2 text-red-300">
+                        {error}
+                    </p>
+                )}
+                <div className="flex overflow-hidden rounded-lg border-2 border-gray-600">
                     <input
-                        type="text"
-                        value={newMessage}
-                        onChange={(e) => setNewMessage(e.target.value)}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        maxLength={2000}
+                        aria-label="Message"
                         placeholder="Type a message..."
-                        className="flex-grow p-2 bg-transparent text-white placeholder-gray-400 focus:outline-none"
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleSendMessage();
-                            }
-                        }}
+                        className="min-w-0 flex-grow bg-transparent p-2 text-white placeholder-gray-400 focus:outline-none"
                     />
-                    <button
-                        onClick={handleSendMessage}
-                        className="bg-blue-600 hover:bg-blue-700 text-white p-2 transition duration-300"
-                    >
+                    <button className="bg-blue-600 px-4 text-white transition hover:bg-blue-700">
                         Send
                     </button>
                 </div>
-            </div>
-        </div>
+            </form>
+        </section>
     );
 };
 

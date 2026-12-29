@@ -1,130 +1,42 @@
 import axios from 'axios';
+import { io } from 'socket.io-client';
 
-const BASE_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api`;
+const SERVER = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const api = axios.create({ baseURL: `${SERVER}/api` });
 
-// Create an Axios instance for reusable configuration
-const api = axios.create({
-    baseURL: BASE_URL
+export const getToken = () => localStorage.getItem('token');
+export const logout = () => localStorage.removeItem('token');
+
+// Send the login token with every request.
+api.interceptors.request.use((config) => {
+    const token = getToken();
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
 });
 
-// Function to get the auth token
-const getAuthToken = () => `Bearer ${localStorage.getItem('token')}`;
-
-// Function to handle API errors
-const handleApiError = (error) => {
-    throw new Error(
-        error.response?.data?.message ||
-            'An error occurred while processing your request.'
-    );
-};
-
-// Fetch users
-export const fetchUsers = async () => {
-    try {
-        const response = await api.get('/users', {
-            headers: {
-                Authorization: getAuthToken(),
-                'Cache-Control': 'no-cache',
-                Pragma: 'no-cache'
-            }
-        });
-        return response.data;
-    } catch (error) {
-        handleApiError(error);
-    }
-};
-
-// Fetch chat history
-export const fetchChatHistory = async (currentUserId, selectedUserId) => {
-    try {
-        const response = await api.get(
-            `/chat/history/${currentUserId}/${selectedUserId}`,
-            {
-                headers: {
-                    Authorization: getAuthToken()
-                }
-            }
+// Return just the data, and turn failures into errors with a readable message.
+api.interceptors.response.use(
+    (response) => response.data,
+    (error) => {
+        const problem = new Error(
+            error.response?.data?.message || "Can't reach the server."
         );
-        return response.data;
-    } catch (error) {
-        handleApiError(error);
+        problem.status = error.response?.status;
+        return Promise.reject(problem);
     }
-};
+);
 
-// User login
-export const login = async (data) => {
-    try {
-        const response = await api.post('/users/login', data);
-        localStorage.setItem('token', response.data.token);
-        return response.data;
-    } catch (error) {
-        handleApiError(error);
-    }
-};
+const saveToken = ({ token }) => localStorage.setItem('token', token);
 
-// User signup
-export const signup = async (data) => {
-    try {
-        const response = await api.post('/users/signup', data);
-        localStorage.setItem('token', response.data.token);
-        return response.data;
-    } catch (error) {
-        handleApiError(error);
-    }
-};
+export const login = (data) => api.post('/users/login', data).then(saveToken);
+export const signup = ({ username, email, password }) =>
+    api.post('/users/signup', { username, email, password }).then(saveToken);
 
-// Get current user
-export const getCurrentUser = async () => {
-    try {
-        const response = await api.get('/users/me', {
-            headers: {
-                Authorization: getAuthToken(),
-                'Cache-Control': 'no-cache',
-                Pragma: 'no-cache'
-            }
-        });
-        return response.data;
-    } catch (error) {
-        handleApiError(error);
-    }
-};
+export const getCurrentUser = () => api.get('/users/me');
+export const fetchUsers = () => api.get('/users');
+export const fetchChatHistory = (userId) => api.get(`/chat/history/${userId}`);
+export const sendMessage = (content, receiver) =>
+    api.post('/chat/messages', { content, receiver });
 
-// Send message
-export const sendMessage = async (content, senderId, receiverId) => {
-    try {
-        const response = await api.post(
-            '/chat/messages',
-            {
-                content,
-                sender: senderId,
-                receiver: receiverId
-            },
-            {
-                headers: {
-                    Authorization: getAuthToken()
-                }
-            }
-        );
-        return response.data;
-    } catch (error) {
-        console.error('Error sending message:', error);
-        throw error;
-    }
-};
-
-// Online Status
-export const updateUserStatus = async (userId, status) => {
-    try {
-        await api.put(
-            `/users/${userId}/online`,
-            { online: status },
-            {
-                headers: {
-                    Authorization: getAuthToken()
-                }
-            }
-        );
-    } catch (error) {
-        handleApiError(error);
-    }
-};
+/** Opens the live connection used for new messages and online status. */
+export const connectLive = () => io(SERVER, { auth: { token: getToken() } });

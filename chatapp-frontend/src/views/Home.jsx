@@ -1,70 +1,131 @@
-import React, { useState } from 'react';
-import Header from '../components/Header';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import ChatBox from '../components/ChatBox';
-import UserList from '../components/UserList';
 import CurrentUser from '../components/CurrentUser';
+import Header from '../components/Header';
+import UserList from '../components/UserList';
+import {
+    connectLive,
+    fetchChatHistory,
+    fetchUsers,
+    getCurrentUser,
+    logout
+} from '../utils/api';
 
-// Home component - serves as the main layout for the chat application
 const Home = () => {
-    // State to track the currently selected user in the chat
-    const [selectedUserId, setSelectedUserId] = useState(null);
+    const navigate = useNavigate();
+    const [me, setMe] = useState(null);
+    const [users, setUsers] = useState([]);
+    const [selectedId, setSelectedId] = useState(null);
+    const [messages, setMessages] = useState([]);
+    const [unread, setUnread] = useState(new Set());
+    const [error, setError] = useState('');
+    const openId = useRef(null); // lets the live handlers see the open conversation
+
+    const leave = useCallback(() => {
+        logout();
+        navigate('/login', { replace: true });
+    }, [navigate]);
+
+    const handleProblem = useCallback(
+        (problem) =>
+            problem.status === 401 ? leave() : setError(problem.message),
+        [leave]
+    );
+
+    const openChat = useCallback(
+        async (userId) => {
+            openId.current = userId;
+            setSelectedId(userId);
+            setUnread((ids) => new Set([...ids].filter((id) => id !== userId)));
+            try {
+                const history = await fetchChatHistory(userId);
+                // Ignore a slow reply if another conversation was opened meanwhile.
+                if (openId.current === userId) setMessages(history);
+            } catch (problem) {
+                handleProblem(problem);
+            }
+        },
+        [handleProblem]
+    );
+
+    useEffect(() => {
+        const live = connectLive();
+
+        // Runs again after a dropped connection, so nothing sent meanwhile is missed.
+        live.on('connect', async () => {
+            try {
+                const [user, everyone] = await Promise.all([
+                    getCurrentUser(),
+                    fetchUsers()
+                ]);
+                setMe(user);
+                setUsers(everyone);
+                setError('');
+                if (openId.current) openChat(openId.current);
+            } catch (problem) {
+                handleProblem(problem);
+            }
+        });
+        live.on('connect_error', ({ message }) =>
+            message === 'Please log in.'
+                ? leave()
+                : setError("Can't reach the server. Trying again...")
+        );
+        live.on('message', (message) => {
+            const { sender, receiver } = message;
+            if ([sender, receiver].includes(openId.current)) {
+                setMessages((all) =>
+                    all.some((m) => m._id === message._id) ? all : [...all, message]
+                );
+            } else {
+                setUnread((ids) => new Set(ids).add(sender));
+            }
+        });
+        live.on('status', ({ userId, online }) =>
+            setUsers((all) => {
+                // Somebody new has signed up since the list was loaded.
+                if (online && !all.some((u) => u._id === userId)) {
+                    fetchUsers().then(setUsers).catch(handleProblem);
+                }
+                return all.map((u) => (u._id === userId ? { ...u, online } : u));
+            })
+        );
+        return () => live.disconnect();
+    }, [handleProblem, leave, openChat]);
+
+    const other = users.find((u) => u._id === selectedId);
 
     return (
-        <div className="flex flex-col items-center justify-center h-screen overflow-hidden">
-            <MainContainer>
-                <BackgroundImage />
+        <main className="flex h-screen items-center justify-center bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-800 md:p-6">
+            <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden shadow-2xl md:rounded-xl">
                 <Header />
-                <ContentArea
-                    selectedUserId={selectedUserId}
-                    onUserSelect={setSelectedUserId}
-                />
-            </MainContainer>
-        </div>
+                {error && (
+                    <p role="alert" className="bg-red-900 p-2 text-center text-white">
+                        {error}
+                    </p>
+                )}
+                <div className="flex min-h-0 flex-grow flex-col md:flex-row">
+                    <aside className="flex max-h-[40%] flex-col bg-black/30 md:max-h-none md:w-64">
+                        <UserList
+                            users={users}
+                            selectedId={selectedId}
+                            unread={unread}
+                            onSelect={openChat}
+                        />
+                        {me && <CurrentUser user={me} onLogout={leave} />}
+                    </aside>
+                    {me && other ? (
+                        <ChatBox key={selectedId} me={me} other={other} messages={messages} />
+                    ) : (
+                        <p className="flex flex-grow items-center justify-center bg-black/40 text-gray-300">
+                            Pick someone to start chatting.
+                        </p>
+                    )}
+                </div>
+            </div>
+        </main>
     );
 };
-
-// Main container for the home layout
-const MainContainer = ({ children }) => (
-    <div className="relative flex flex-col rounded-xl min-w-[1500px] max-w-[1500px] my-5">
-        {children}
-    </div>
-);
-
-// Background image component for the home layout
-const BackgroundImage = () => (
-    <img
-        className="absolute inset-0 w-full h-full object-cover opacity-60 rounded-xl"
-        src="https://i.pinimg.com/564x/6b/de/a3/6bdea3557da87eb2a3e10b53d3df19d4.jpg"
-        alt="background"
-        style={{ zIndex: -1 }}
-    />
-);
-
-// Content area containing user and chat areas
-const ContentArea = ({ selectedUserId, onUserSelect }) => (
-    <div className="flex flex-grow items-stretch justify-center w-full">
-        <div className="flex h-full w-full rounded-bl-xl rounded-br-xl overflow-hidden">
-            <UserArea onUserSelect={onUserSelect} />
-            <ChatArea selectedUserId={selectedUserId} />
-        </div>
-    </div>
-);
-
-// User area component displaying the list of users and the current user profile
-const UserArea = ({ onUserSelect }) => (
-    <div className="flex flex-col w-1/6 rounded-bl-xl bg-black/30">
-        <div className="flex-grow overflow-auto scrollbar-thin scrollbar-thumb-blue-300 scrollbar-track-transparent hover:scrollbar-thumb-blue-600 scrollbar-thumb-rounded">
-            <UserList onUserSelect={onUserSelect} />
-        </div>
-        <CurrentUser />
-    </div>
-);
-
-// Chat area component displaying the chat box for the selected user
-const ChatArea = ({ selectedUserId }) => (
-    <div className="flex flex-col w-5/6">
-        <ChatBox selectedUserId={selectedUserId} />
-    </div>
-);
 
 export default Home;

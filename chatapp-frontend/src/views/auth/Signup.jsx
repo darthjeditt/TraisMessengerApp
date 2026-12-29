@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { signup } from '../../utils/api';
 
@@ -84,26 +84,11 @@ const Signup = () => {
 
         // Signup API call
         try {
-            const response = await signup(formData);
-            if (response) {
-                setShowModal(true);
-                setTimeout(() => {
-                    setShowModal(false);
-                    navigate('/login');
-                }, 1000);
-            } else {
-                setErrors({
-                    ...errors,
-                    formError: 'Signup failed, please try again'
-                });
-                setLoading(false);
-            }
+            await signup(formData);
+            setShowModal(true);
+            setTimeout(() => navigate('/home'), 1000);
         } catch (error) {
-            console.error('Error during signup:', error);
-            setErrors({
-                ...errors,
-                formError: 'An error occurred during signup'
-            });
+            setErrors({ passwordError: '', emailError: '', formError: error.message });
             setLoading(false);
         }
     };
@@ -126,7 +111,7 @@ const Signup = () => {
 
 // Left panel component displaying branding and information
 const LeftPanel = () => (
-    <div className="w-1/3 bg-gradient-to-b from-green-400 via-purple-500 to-blue-500 flex flex-col justify-center items-center text-white p-10 space-y-5">
+    <div className="hidden w-1/3 bg-gradient-to-b from-green-400 via-purple-500 to-blue-500 md:flex flex-col justify-center items-center text-white p-10 space-y-5">
         <h1 className="text-5xl font-extrabold mb-5 tracking-tight">
             Chat<span className="text-blue-200">App</span>
         </h1>
@@ -144,8 +129,8 @@ const SignupForm = ({
     handleSubmit,
     handleLoginLinkClick
 }) => (
-    <div className="w-2/3 flex items-center justify-center">
-        <div className="bg-gradient-to-br from-white to-gray-100 p-12 rounded-xl shadow-xl w-2/3 space-y-6 transform transition-transform">
+    <div className="w-full md:w-2/3 flex items-center justify-center p-4">
+        <div className="bg-gradient-to-br from-white to-gray-100 p-6 md:p-12 rounded-xl shadow-xl w-full max-w-lg space-y-6 transform transition-transform">
             <h2 className="text-3xl font-bold mb-5 text-gray-700 tracking-wide">
                 Create Your Account
             </h2>
@@ -209,9 +194,10 @@ const SignupForm = ({
 // Input field component for form inputs
 const InputField = ({ label, type, name, value, onChange, error }) => (
     <div className="mb-4">
-        <label className="block text-gray-600 mb-2">{label}</label>
+        <label htmlFor={name} className="block text-gray-600 mb-2">{label}</label>
         <input
             type={type}
+            id={name}
             name={name}
             placeholder={label}
             value={value}
@@ -236,7 +222,7 @@ const SuccessModal = ({ username }) => (
 // Loading screen component displayed during processing
 const LoadingScreen = () => (
     <div className="fixed inset-0 flex items-center justify-center z-50">
-        <div className="loader"></div>
+        <p className="rounded-lg bg-white p-4 shadow-lg">Signing you up...</p>
     </div>
 );
 
