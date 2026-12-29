@@ -1,21 +1,19 @@
-/**
- * Middleware for handling errors in the application.
- * Logs the error and sends a generic message to the client.
- * @param {Object} err - The error object.
- * @param {Object} req - The request object.
- * @param {Object} res - The response object.
- * @param {Function} next - The next middleware function.
- */
+/** Turns errors into short JSON replies. Only unexpected ones are logged, and their details stay private. */
+// eslint-disable-next-line no-unused-vars -- Express spots error handlers by their four arguments
 const errorMiddleware = (err, req, res, next) => {
-    console.error('Error:', err.message);
-
-    // Determine the status code: If the error has a defined status, use it. Otherwise, default to 500.
-    const statusCode = err.status || 500;
-
-    res.status(statusCode).json({
-        message: statusCode === 500 ? 'Internal Server Error' : err.message,
-        // Include stack trace in development environment only
-        ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+    if (err.name === 'ValidationError') {
+        const [first] = Object.values(err.errors);
+        return res.status(400).json({ message: first.message });
+    }
+    if (err.code === 11000) {
+        return res
+            .status(409)
+            .json({ message: 'That username or email is already taken.' });
+    }
+    const status = err.status || 500;
+    if (status >= 500) console.error(err);
+    res.status(status).json({
+        message: status >= 500 ? 'Something went wrong.' : err.message
     });
 };
 

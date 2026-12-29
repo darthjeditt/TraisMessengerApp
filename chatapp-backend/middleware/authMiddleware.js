@@ -1,30 +1,22 @@
 const jwt = require('jsonwebtoken');
-const dotenv = require('dotenv');
+const { jwtSecret } = require('../config');
 
-dotenv.config();
+const createToken = (userId) =>
+    jwt.sign({ id: userId }, jwtSecret, { algorithm: 'HS256', expiresIn: '24h' });
 
-/**
- * Middleware to authenticate a user using a JWT token.
- * @param {Object} req - The request object.
- * @param {Object} res - The response object.
- * @param {Function} next - The next middleware function.
- */
+const readToken = (token) =>
+    jwt.verify(token, jwtSecret, { algorithms: ['HS256'] }).id;
+
+/** Lets a request through only with a valid token, and sets req.userId. */
 const isAuthenticated = (req, res, next) => {
-    const authHeader = req.header('Authorization') || req.header('x-auth-token');
-
-    if (!authHeader) {
-        return res.status(401).send({ message: 'No authentication token, access denied.' });
-    }
-
     try {
-        const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : authHeader;
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-        req.user = decoded;
-        next();
-    } catch (error) {
-        res.status(401).send({ message: 'Invalid token, access denied.' });
+        const [type, token] = (req.get('Authorization') || '').split(' ');
+        if (type !== 'Bearer') throw new Error('No bearer token');
+        req.userId = readToken(token);
+    } catch {
+        return res.status(401).json({ message: 'Please log in.' });
     }
+    next();
 };
 
-module.exports = isAuthenticated;
+module.exports = { createToken, readToken, isAuthenticated };

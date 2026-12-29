@@ -1,32 +1,25 @@
 const mongoose = require('mongoose');
 
-/**
- * Schema for the Message model.
- * Represents a message with content, sender, receiver, and timestamp.
- */
+const userRef = {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+};
+
+/** One message from one user to another. */
 const messageSchema = new mongoose.Schema({
     content: {
         type: String,
-        required: [true, 'Message content is required']
+        trim: true,
+        required: [true, 'Message content is required'],
+        maxlength: [2000, 'Messages can be up to 2000 characters']
     },
-    sender: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'User',
-        required: [true, 'Sender is required']
-    },
-    receiver: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'User',
-        required: [true, 'Receiver is required']
-    },
-    timestamp: {
-        type: Date,
-        default: Date.now
-    }
-}, {
-    timestamps: true
+    sender: userRef,
+    receiver: userRef,
+    timestamp: { type: Date, default: Date.now }
 });
 
-const Message = mongoose.model('Message', messageSchema);
+// Matches how a conversation is read: both people, in time order.
+messageSchema.index({ sender: 1, receiver: 1, timestamp: 1 });
 
-module.exports = Message;
+module.exports = mongoose.model('Message', messageSchema);

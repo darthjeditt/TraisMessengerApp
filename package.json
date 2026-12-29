@@ -17,6 +17,9 @@
     "testEnvironment": "node",
     "roots": [
       "<rootDir>/chatapp-backend"
+    ],
+    "setupFiles": [
+      "<rootDir>/chatapp-backend/tests/setup.js"
     ]
   },
   "dependencies": {
