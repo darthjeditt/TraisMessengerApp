@@ -1,6 +1,7 @@
 const http = require('http');
 const cors = require('cors');
 const express = require('express');
+const helmet = require('helmet');
 const morgan = require('morgan');
 const { Server } = require('socket.io');
 
@@ -19,6 +20,7 @@ app.set('io', io); // the chat controller uses this to push messages
 setUpSockets(io);
 
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
+app.use(helmet());
 app.use(cors({ origin: clientOrigin }));
 app.use(express.json({ limit: '20kb' }));
 

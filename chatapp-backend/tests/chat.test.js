@@ -62,11 +62,32 @@ describe('accounts', () => {
         expect((await request(app).get('/api/users')).status).toBe(401);
     });
 
+    it('rejects query objects, missing fields and short passwords', async () => {
+        const post = (path, body) => request(app).post(`/api/users/${path}`).send(body);
+        const sneaky = { username: { $ne: null }, password: PASSWORD };
+        expect((await post('login', sneaky)).status).toBe(400);
+        expect((await post('signup', {})).status).toBe(400);
+        const short = { username: 'dan', email: 'dan@example.com', password: 'short' };
+        expect((await post('signup', short)).status).toBe(400);
+    });
+
     it('refuses a name that is taken', async () => {
         const res = await request(app)
             .post('/api/users/signup')
             .send({ username: 'alice', email: 'new@example.com', password: PASSWORD });
         expect(res.status).toBe(409);
+    });
+});
+
+describe('login limit', () => {
+    it('blocks an address after too many failures', async () => {
+        const attempt = () =>
+            request(app)
+                .post('/api/users/login')
+                .send({ username: 'alice', password: 'wrong-password' });
+        let last;
+        for (let i = 0; i < 21; i++) last = await attempt();
+        expect(last.status).toBe(429);
     });
 });
 
