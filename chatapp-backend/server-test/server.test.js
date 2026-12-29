@@ -5,10 +5,7 @@ const { app, server } = require('../server');
 describe('Server API Endpoints', () => {
     // Connect to the database before running tests
     beforeAll(async () => {
-        await mongoose.connect('mongodb://localhost:27017/database', {
-            useNewUrlParser: true,
-            useUnifiedTopology: true
-        });
+        await mongoose.connect('mongodb://localhost:27017/database');
 
         // Login to get a token
         const loginResponse = await request(app).post('/api/users/login').send({

@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 
 /**
  * Schema for the User model.
- * Includes fields for username, email, password, online status, and messages.
+ * Includes fields for username, email, password and online status.
  */
 const userSchema = new mongoose.Schema({
     username: {
@@ -18,7 +18,7 @@ const userSchema = new mongoose.Schema({
         unique: true,
         trim: true,
         lowercase: true,
-        match: [/.+\@.+\..+/, 'Please enter a valid email address']
+        match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please enter a valid email address']
     },
     password: {
         type: String,
@@ -27,21 +27,16 @@ const userSchema = new mongoose.Schema({
     online: {
         type: Boolean,
         default: false
-    },
-    messages: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Message'
-    }]
+    }
 });
 
 /**
  * Pre-save hook to hash the password if it is modified.
  */
-userSchema.pre('save', async function(next) {
+userSchema.pre('save', async function () {
     if (this.isModified('password')) {
         this.password = await bcrypt.hash(this.password, 10);
     }
-    next();
 });
 
 /**
