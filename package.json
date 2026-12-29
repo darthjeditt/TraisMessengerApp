@@ -6,21 +6,12 @@
   "main": "chatapp-backend/server.js",
   "scripts": {
     "start": "node chatapp-backend/server.js",
-    "test": "jest --runInBand"
+    "test": "node --require ./chatapp-backend/tests/setup.js --test \"chatapp-backend/tests/*.test.js\""
   },
   "author": "Trai Torti",
   "license": "ISC",
   "engines": {
     "node": ">=22"
-  },
-  "jest": {
-    "testEnvironment": "node",
-    "roots": [
-      "<rootDir>/chatapp-backend"
-    ],
-    "setupFiles": [
-      "<rootDir>/chatapp-backend/tests/setup.js"
-    ]
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -35,7 +26,6 @@
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
-    "jest": "^30.5.2",
     "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2"
   }

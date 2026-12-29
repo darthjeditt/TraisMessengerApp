@@ -1,3 +1,5 @@
+const assert = require('node:assert/strict');
+const { after, before, describe, it, mock } = require('node:test');
 const mongoose = require('mongoose');
 const request = require('supertest');
 const { io: connect } = require('socket.io-client');
@@ -27,7 +29,7 @@ const history = (who, other) =>
 const next = (socket, event) =>
     new Promise((resolve) => socket.once(event, resolve));
 
-beforeAll(async () => {
+before(async () => {
     await mongoose.connect(mongoUrl);
     await mongoose.connection.dropDatabase();
     await User.init();
@@ -35,7 +37,7 @@ beforeAll(async () => {
     [alice, bob, eve] = await Promise.all(['alice', 'bob', 'eve'].map(signUp));
 });
 
-afterAll(async () => {
+after(async () => {
     await io.close();
     await new Promise((resolve) => setTimeout(resolve, 200)); // let offline updates finish
     await mongoose.disconnect();
@@ -45,37 +47,37 @@ describe('accounts', () => {
     it('logs in with the right password only', async () => {
         const login = (password) =>
             request(app).post('/api/users/login').send({ username: 'alice', password });
-        expect((await login(PASSWORD)).body.token).toBeTruthy();
-        expect((await login('wrong-password')).status).toBe(401);
+        assert.ok((await login(PASSWORD)).body.token);
+        assert.equal((await login('wrong-password')).status, 401);
     });
 
     it('never sends out a password hash', async () => {
         const me = await request(app).get('/api/users/me').set(alice.auth);
-        expect(me.body.username).toBe('alice');
-        expect(me.body.password).toBeUndefined();
+        assert.equal(me.body.username, 'alice');
+        assert.equal(me.body.password, undefined);
     });
 
     it('lists other users without their emails, and only when logged in', async () => {
         const res = await request(app).get('/api/users').set(alice.auth);
-        expect(res.body.map((u) => u.username)).toEqual(['bob', 'eve']);
-        expect(res.body[0].email).toBeUndefined();
-        expect((await request(app).get('/api/users')).status).toBe(401);
+        assert.deepEqual(res.body.map((u) => u.username), ['bob', 'eve']);
+        assert.equal(res.body[0].email, undefined);
+        assert.equal((await request(app).get('/api/users')).status, 401);
     });
 
     it('rejects query objects, missing fields and short passwords', async () => {
         const post = (path, body) => request(app).post(`/api/users/${path}`).send(body);
         const sneaky = { username: { $ne: null }, password: PASSWORD };
-        expect((await post('login', sneaky)).status).toBe(400);
-        expect((await post('signup', {})).status).toBe(400);
+        assert.equal((await post('login', sneaky)).status, 400);
+        assert.equal((await post('signup', {})).status, 400);
         const short = { username: 'dan', email: 'dan@example.com', password: 'short' };
-        expect((await post('signup', short)).status).toBe(400);
+        assert.equal((await post('signup', short)).status, 400);
     });
 
     it('refuses a name that is taken', async () => {
         const res = await request(app)
             .post('/api/users/signup')
             .send({ username: 'alice', email: 'new@example.com', password: PASSWORD });
-        expect(res.status).toBe(409);
+        assert.equal(res.status, 409);
     });
 });
 
@@ -87,7 +89,7 @@ describe('login limit', () => {
                 .send({ username: 'alice', password: 'wrong-password' });
         let last;
         for (let i = 0; i < 21; i++) last = await attempt();
-        expect(last.status).toBe(429);
+        assert.equal(last.status, 429);
     });
 });
 
@@ -96,10 +98,10 @@ describe('messages', () => {
         await send(alice, bob, 'hi bob');
         await send(bob, alice, 'hi alice');
         const texts = (res) => res.body.map((m) => m.content);
-        expect(texts(await history(alice, bob))).toEqual(['hi bob', 'hi alice']);
-        expect(texts(await history(bob, alice))).toEqual(['hi bob', 'hi alice']);
-        expect(texts(await history(eve, alice))).toEqual([]);
-        expect(texts(await history(eve, bob))).toEqual([]);
+        assert.deepEqual(texts(await history(alice, bob)), ['hi bob', 'hi alice']);
+        assert.deepEqual(texts(await history(bob, alice)), ['hi bob', 'hi alice']);
+        assert.deepEqual(texts(await history(eve, alice)), []);
+        assert.deepEqual(texts(await history(eve, bob)), []);
     });
 
     it('ignores a made-up sender', async () => {
@@ -107,13 +109,13 @@ describe('messages', () => {
             .post('/api/chat/messages')
             .set(eve.auth)
             .send({ sender: alice.id, receiver: bob.id, content: 'I am alice' });
-        expect(res.body.sender).toBe(eve.id);
+        assert.equal(res.body.sender, eve.id);
     });
 
     it('rejects empty messages, long messages and unknown people', async () => {
-        expect((await send(alice, bob, '  ')).status).toBe(400);
-        expect((await send(alice, bob, 'x'.repeat(2001))).status).toBe(400);
-        expect((await send(alice, { id: 'nobody' }, 'hi')).status).toBe(404);
+        assert.equal((await send(alice, bob, '  ')).status, 400);
+        assert.equal((await send(alice, bob, 'x'.repeat(2001))).status, 400);
+        assert.equal((await send(alice, { id: 'nobody' }, 'hi')).status, 404);
     });
 });
 
@@ -128,18 +130,18 @@ describe('live updates', () => {
     it('delivers to the receiver and not to bystanders', async () => {
         const [bobSocket, eveSocket] = [open(bob.token), open(eve.token)];
         await Promise.all([next(bobSocket, 'connect'), next(eveSocket, 'connect')]);
-        const overheard = jest.fn();
+        const overheard = mock.fn();
         eveSocket.on('message', overheard);
 
         const arrived = next(bobSocket, 'message');
         await send(alice, bob, 'live!');
-        expect((await arrived).content).toBe('live!');
+        assert.equal((await arrived).content, 'live!');
 
         // A message for eve proves her connection works, so silence above means privacy.
         const forEve = next(eveSocket, 'message');
         await send(alice, eve, 'just for eve');
         await forEve;
-        expect(overheard).toHaveBeenCalledTimes(1);
+        assert.equal(overheard.mock.callCount(), 1);
 
         const bobLeft = new Promise((resolve) =>
             eveSocket.on('status', (s) => s.userId === bob.id && !s.online && resolve())
@@ -151,7 +153,7 @@ describe('live updates', () => {
 
     it('refuses a connection with a bad token', async () => {
         const socket = open('nonsense');
-        expect((await next(socket, 'connect_error')).message).toBe('Please log in.');
+        assert.equal((await next(socket, 'connect_error')).message, 'Please log in.');
         socket.close();
     });
 });
