@@ -1,66 +1,71 @@
-# Trai's Messenger App
+# Trai's Messenger
 
-## Introduction
+[![CI](https://github.com/darthjeditt/TraisMessengerApp/actions/workflows/ci.yml/badge.svg)](https://github.com/darthjeditt/TraisMessengerApp/actions/workflows/ci.yml)
 
-Trai's Messenger App is a modern, real-time chat application designed to provide seamless communication experiences. Built with the latest technologies, it offers a user-friendly interface, robust features, and high performance.
+A private, real-time chat app. React on the front, Express, Socket.IO and MongoDB on the back.
 
-![](gifs/gif1.gif)
+![Two people chatting, with an unread badge from a third](screenshot.png)
 
-## Features
+- Messages arrive instantly, with online status and unread badges
+- Reconnects by itself and catches up on anything missed
+- Works on phones and desktops
 
-- **Real-Time Messaging**: Enjoy live conversations with minimal latency.
-- **User Authentication**: Secure sign-up and login functionalities.
-- **Message History**: Access your past conversations anytime.
+## How it works
 
-![](gifs/gif2.gif)
+```mermaid
+sequenceDiagram
+    participant A as Maya's browser
+    participant S as Server
+    participant B as Sam's browser
+    A->>S: POST /api/chat/messages (with her token)
+    S->>S: Check the token, save to MongoDB
+    S-->>A: message, to Maya's room
+    S-->>B: message, to Sam's room
+```
 
-## Technology Stack
+Each user's live connections join a private room named after their id. A message goes to two rooms, the sender's and the receiver's, so nobody else ever receives it.
 
-- **Frontend**: React.js, Tailwind CSS
-- **Backend**: Node.js, Express.js
-- **Database**: MongoDB, running on `localhost:27017`
-- **Testing**: Jest
+## Version 2
 
-## Setup Instructions
+I first built this in 2023. Coming back to it, I found real problems and fixed them:
 
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/darthjeditt/TraisMessengerApp.git
-   ```
+| Problem in version 1 | Fix |
+|---|---|
+| Every message was broadcast to every connected user | Messages go only to the two people in the conversation |
+| Any logged-in user could fetch everyone's messages | You can only read conversations you are part of |
+| The sender's id came from the request, so it could be faked | It comes from the login token |
+| The web page never opened a live connection, so new messages needed a reload | It does now |
+| User emails were public, and one endpoint returned password hashes | Neither leaves the server |
+| Outdated packages with known vulnerabilities | Upgraded, moved to Vite, and checked in CI |
 
-2. **Install dependencies**:
-   - For backend: 
-     ```bash
-     npm install   # run this in the main folder
-     ```
-   - For frontend: 
-     ```bash
-     cd chatapp-frontend && npm install
-     ```
+Each of the privacy fixes has a test.
 
-3. **Generate JWT Secret**:
-   - Run `node chatapp-backend/genSecret.js` to generate a JWT secret code.
-   - Create a `.env` file in the main folder.
-   - Add the generated JWT secret code to the `.env` file as follows:
-     ```
-     JWT_SECRET=your_generated_secret
-     ```
+## Run it
 
-4. **Start the server**:
-   ```bash
-   npm start   # run this in the main folder
-   ```
+You need Node 22 or later and MongoDB. With Docker, `docker run -d -p 27017:27017 mongo:7` starts a database.
 
-5. **Run the frontend**:
-   ```bash
-   cd chatapp-frontend && npm start
-   ```
+```bash
+npm install
+cp .env.example .env
+node chatapp-backend/genSecret.js   # paste the result into .env as JWT_SECRET
+npm start
+```
 
-## Usage
+In a second terminal:
 
-After setting up, navigate to `localhost:3000` on your browser to access the ChatApp.
+```bash
+cd chatapp-frontend
+npm install
+npm start
+```
 
-- **Login/Signup**: Create a new account or log in to an existing one.
-- **Start Chatting**: Choose a user from the user list and start your conversation.
+Open http://localhost:3000. To talk to yourself, sign up twice, using a private window for the second account.
 
-![](gifs/gif1.gif)
+Run the server tests with `npm test`. They use their own database.
+
+## Limits
+
+- The login token is kept in the browser's local storage. A secure cookie would be safer against injected scripts.
+- Messages are stored as plain text, not end-to-end encrypted.
+- It runs as one server. Running several would need Socket.IO's Redis adapter.
+- The chat shows the latest 100 messages, with no way to load older ones yet.
